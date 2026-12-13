@@ -74,6 +74,9 @@ async function seed() {
       });
       await tx.refund.create({ data: { requestId: request.id, orderId: "1048", amountMinor: 950_000 } });
     }
+  }, {
+    maxWait: 10000,
+    timeout: 60000,
   });
 }
 
