@@ -10,12 +10,22 @@ export function json(data: unknown, status = 200, headers?: HeadersInit) {
   return Response.json(data, { status, headers: responseHeaders });
 }
 
+export function verifyOrigin(request: Request) {
+  const origin = request.headers.get("origin");
+  if (!origin) return;
+
+  const url = new URL(request.url);
+  // Next.js can rewrite the URL hostname to localhost. Host retains the browser-facing authority.
+  const host = request.headers.get("host");
+  const expected = host ? URL.parse(`${url.protocol}//${host}`) : url;
+  if (origin !== expected?.origin) throw new ApiError(403, "invalid_origin");
+}
+
 export async function readJson(request: Request) {
   if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
     throw new ApiError(415, "json_required");
   }
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) throw new ApiError(403, "invalid_origin");
+  verifyOrigin(request);
   const reader = request.body?.getReader();
   if (!reader) throw new ApiError(400, "invalid_json");
   const decoder = new TextDecoder();

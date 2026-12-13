@@ -2,15 +2,12 @@ import { z } from "zod";
 import { connection } from "next/server";
 import { db } from "@/lib/server/db";
 import { ApiError, json, readJson, respond } from "@/lib/server/http";
-import { constantTimeEqual, sessionCookie } from "@/lib/server/session";
+import { sessionCookie } from "@/lib/server/session";
 
-const input = z.discriminatedUnion("role", [
-  z.strictObject({ role: z.literal("customer"), userId: z.string().min(1).max(80) }),
-  z.strictObject({ role: z.literal("reviewer"), accessSecret: z.string().min(1).max(256) }),
-]);
+const input = z.strictObject({ role: z.literal("customer"), userId: z.string().min(1).max(80) });
 
 function requireDemo() {
-  if (process.env.ENABLE_DEMO_SESSIONS !== "true") throw new ApiError(404, "demo_unavailable");
+  if (process.env.ENABLE_DEMO_CUSTOMER_SESSIONS !== "true") throw new ApiError(404, "demo_unavailable");
 }
 
 export async function GET() {
@@ -29,18 +26,10 @@ export async function POST(request: Request) {
     requireDemo();
     const parsed = input.safeParse(await readJson(request));
     if (!parsed.success) throw new ApiError(400, "invalid_demo_session");
-    const data = parsed.data;
-    const role = data.role;
-    let subject: string;
-    if (data.role === "customer") {
-      const customer = await db().customer.findFirst({ where: { id: data.userId, demo: true } });
-      if (!customer) throw new ApiError(404, "demo_customer_unavailable");
-      subject = customer.id;
-    } else {
-      const secret = process.env.DEMO_REVIEWER_SECRET;
-      if (!secret || !constantTimeEqual(data.accessSecret, secret)) throw new ApiError(403, "reviewer_access_denied");
-      subject = "demo-reviewer";
-    }
-    return json({ role, subject }, 200, { "Set-Cookie": sessionCookie(role, subject) });
+    const customer = await db().customer.findFirst({ where: { id: parsed.data.userId, demo: true } });
+    if (!customer) throw new ApiError(404, "demo_customer_unavailable");
+    return json({ role: "customer", subject: customer.id }, 200, {
+      "Set-Cookie": sessionCookie("customer", customer.id),
+    });
   });
 }

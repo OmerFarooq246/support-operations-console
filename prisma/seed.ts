@@ -19,6 +19,18 @@ const scenarios: [string, FulfillmentStatus, PaymentStatus, number][] = [
   ["1050", "delivered", "paid", 125_000],
   ["2041", "returned", "paid", 700_000],
 ];
+const chatScenarios: typeof scenarios = [
+  ["1101", "confirmed", "unpaid", 550_000],
+  ["1102", "preparing", "paid", 1_750_000],
+  ["1103", "shipped", "paid", 285_000],
+  ["1104", "delivered", "paid", 420_000],
+  ["1105", "returned", "paid", 650_000],
+  ["2101", "preparing", "paid", 460_000],
+  ["2102", "confirmed", "paid", 2_100_000],
+  ["2103", "out_for_delivery", "paid", 230_000],
+  ["2104", "delivered", "paid", 395_000],
+  ["2105", "returned", "paid", 810_000],
+];
 
 async function seed() {
   const client = db();
@@ -38,6 +50,14 @@ async function seed() {
         update: {},
       });
     }
+    await tx.order.createMany({
+      data: chatScenarios.map(([id, fulfillment, payment, totalMinor]) => ({
+        id, fulfillment, payment, totalMinor,
+        customerId: id.startsWith("2") ? customers[1].id : customers[0].id,
+        capturedAmountMinor: payment === "paid" ? totalMinor : null,
+      })),
+      skipDuplicates: true,
+    });
     const customerId = customers[0].id;
     const key = "seed-refund-1048";
     const existing = await tx.supportRequest.findUnique({ where: { customerId_key: { customerId, key } } });

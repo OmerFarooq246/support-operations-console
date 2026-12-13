@@ -19,6 +19,13 @@ test("validates signed sessions and enforces their role", (t) => {
   const cookie = sessionCookie("customer", "demo-customer-1");
   assert.match(cookie, /HttpOnly; SameSite=Strict; Path=\//);
   const token = cookie.split(";")[0];
+  const reviewer = sessionCookie("reviewer", "reviewer@example.test").split(";")[0];
+  const both = request(`${token}; ${reviewer}`);
+  assert.equal(requireSession(both, "customer"), "demo-customer-1");
+  assert.equal(requireSession(both, "reviewer"), "reviewer@example.test");
+  assert.throws(() => requireSession(request(token.replace("customer", "reviewer")), "reviewer"), {
+    message: "session_required",
+  });
   assert.equal(requireSession(request(token), "customer"), "demo-customer-1");
   assert.throws(() => requireSession(request(token), "reviewer"), { name: "Error", message: "role_required" });
   assert.throws(() => requireSession(request(), "customer"), { name: "Error", message: "session_required" });

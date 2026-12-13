@@ -12,6 +12,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "prisma db seed",
+    "db:seed:reviewer-demo": "tsx scripts/seed-reviewer-demo.ts",
+    "reviewer:hash": "tsx scripts/hash-reviewer-password.ts",
     "db:erd": "prisma generate --schema prisma --generator erd",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:backend": "node --import tsx --env-file-if-exists=.env tests/backend.integration.ts"
