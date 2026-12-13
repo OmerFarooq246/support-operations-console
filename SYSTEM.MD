@@ -24,7 +24,7 @@ The assessment models one store and receives messages directly over HTTP. The ca
 | Endpoint | Contract |
 | --- | --- |
 | `GET /api/demo/session` and `POST /api/demo/session` | When demo sessions are enabled, list synthetic customer identities or issue an HTTP-only cookie for a seeded customer. |
-| `POST /api/session` | Sign in as the configured reviewer using email and password. Compare the submitted password to the stored salted hash and issue a reviewer session cookie. |
+| `POST /api/session` | Sign in as the configured reviewer using email and password. If demo mode is enabled and private reviewer credentials are empty, accept the public demo reviewer shown on the sign-in page. Restrict demo reviewers to requests from demo customers. |
 | `GET /api/session?role=…` and `DELETE /api/session?role=…` | Read or end the session for the given portal. Accept `customer` or `reviewer` as the role. |
 | `POST /api/messages` | Accept `userId`, `message`, and optional `conversationId`. Require a client-generated `Idempotency-Key` header. Omit `conversationId` to start a conversation and return the generated ID. With a conversation ID, append only after checking ownership. |
 | `GET /api/support/requests` | Reviewer-only paginated queue. Return request summary, outcome, escalation reason, and last update. Support filtering by outcome or pending review. |

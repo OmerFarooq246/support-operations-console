@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Mona_Sans } from "next/font/google";
 import "./globals.css";
 
-const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+const mona = Mona_Sans({ variable: "--font-mona-sans", subsets: ["latin"], weight: "variable" });
 
 export const metadata: Metadata = {
   title: "Support Ops",
@@ -18,7 +17,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" data-type="software" data-radius="soft" className={`${geist.variable} ${mono.variable}`}>
+    <html lang="en" data-type="software" data-radius="soft" className={mona.variable}>
       <body>{children}</body>
     </html>
   );

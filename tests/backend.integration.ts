@@ -125,6 +125,32 @@ async function verify() {
   assert.equal(pending.data.status, "escalated");
   assert.equal(await client.refund.count({ where: { orderId: guarded } }), 0);
   const escalation = await client.escalation.findUniqueOrThrow({ where: { requestId: pending.data.requestId } });
+  delete process.env.REVIEWER_EMAIL;
+  delete process.env.REVIEWER_PASSWORD_HASH;
+  const demo = await session("/api/session", { email: "reviewer@email.com", password: "password" });
+  const privateCustomerId = `non-demo-${orderPrefix}`;
+  const privateOrderId = `${orderPrefix}91`;
+  await client.customer.create({
+    data: {
+      id: privateCustomerId,
+      displayName: "Non-demo customer",
+      orders: { create: { id: privateOrderId, fulfillment: "returned", payment: "paid", totalMinor: 1_500_000, capturedAmountMinor: 1_500_000 } },
+    },
+  });
+  const privateRequest = await handleMessage(
+    { userId: privateCustomerId, message: `Refund order ${privateOrderId}` },
+    randomUUID(),
+    mockModel([{ name: "request_refund", args: { orderId: privateOrderId } }]),
+  );
+  const privateReview = await client.escalation.findUniqueOrThrow({ where: { requestId: privateRequest.data.requestId } });
+  const demoDecision = await decide(
+    post(`/api/support/escalations/${privateReview.id}/decision`, { decision: "approve", version: 1 }, demo),
+    { params: Promise.resolve({ id: privateReview.id }) },
+  );
+  assert.equal(demoDecision.status, 404);
+  assert.equal(await client.refund.count({ where: { orderId: privateOrderId } }), 0);
+  assert.equal((await client.escalation.findUniqueOrThrow({ where: { id: privateReview.id } })).status, "pending");
+
   const email = "reviewer@example.test";
   const password = randomBytes(24).toString("hex");
   process.env.REVIEWER_EMAIL = email;

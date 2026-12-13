@@ -8,7 +8,11 @@ import type { Session } from "./api";
 import { Mark, Notice } from "./presentation";
 
 export function ReviewerLogin() {
-  const session = useResource<{ session: Session | null }>("/api/session?role=reviewer");
+  const session = useResource<{
+    session: Session | null;
+    demoReviewer: { email: string; password: string } | null;
+  }>("/api/session?role=reviewer");
+  const demo = session.data?.demoReviewer;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -60,6 +64,15 @@ export function ReviewerLogin() {
                   <button className="button primary login-primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"} <span aria-hidden="true">→</span></button>
                 </form>
               </>
+            )}
+            {demo && !session.data?.session && (
+              <section className="demo-account" aria-labelledby="demo-account-title">
+                <h3 id="demo-account-title">Demo reviewer account</h3>
+                <dl>
+                  <div><dt>Email</dt><dd>{demo.email}</dd></div>
+                  <div><dt>Password</dt><dd>{demo.password}</dd></div>
+                </dl>
+              </section>
             )}
             <div className="login-alternate">
               <h3>Customer portal</h3>

@@ -13,7 +13,7 @@ Use Node.js 22, pnpm 12.14.0, and a PostgreSQL database. For local PostgreSQL, c
    cp .env.example .env
    ```
 
-2. Set the database URLs and credentials in `.env` using the [environment variables](#environment-variables) below. Set `ENABLE_DEMO_SESSIONS=true` to use synthetic customer profiles. [Configure the reviewer login](#reviewer-login) to open the reviewer portal.
+2. Set the database URLs and credentials in `.env` using the [environment variables](#environment-variables) below. Set `ENABLE_DEMO_SESSIONS=true` to use the synthetic customer profiles and the public reviewer shown on the sign-in page. [Configure a private reviewer login](#reviewer-login) for other data.
 3. Apply the migrations and load the demo data.
 
    ```sh
@@ -39,7 +39,7 @@ Copy [`.env.example`](.env.example) to `.env` for local use. Keep credentials in
 | `SESSION_SECRET` | Private signing value for customer and reviewer session cookies. Set it to at least 32 characters. |
 | `REVIEWER_EMAIL` | Email address for the configured reviewer account. |
 | `REVIEWER_PASSWORD_HASH` | Salted password hash printed by `pnpm reviewer:hash`. Enter the original password on the sign-in page. |
-| `ENABLE_DEMO_SESSIONS` | Defaults to `false`. Set it to `true` to list seeded customers and issue demo sessions. When disabled, new demo sign-ins are unavailable. |
+| `ENABLE_DEMO_SESSIONS` | Defaults to `false`. Enables demo customers and, when reviewer credentials are empty, the public reviewer account. Use it for synthetic data. |
 | `STORE_TIME_ZONE` | Time zone used to interpret relative order dates such as “yesterday.” Defaults to `Asia/Karachi`. |
 | `TEST_DATABASE_URL` | Dedicated PostgreSQL database for `pnpm test:backend`. Optional for local app use. |
 
@@ -47,7 +47,9 @@ For local PostgreSQL, `DATABASE_URL` and `DIRECT_URL` can use the same URL. A lo
 
 ## Reviewer login
 
-Set `REVIEWER_EMAIL` to the address the reviewer will use. Run the following in Bash or Zsh and enter a password of at least 12 characters when prompted.
+For the demo, enable `ENABLE_DEMO_SESSIONS` and leave `REVIEWER_EMAIL` and `REVIEWER_PASSWORD_HASH` empty. Use the credentials displayed on `/login`. This reviewer can only see and act on requests from demo customers.
+
+To configure a private reviewer, set `REVIEWER_EMAIL` to the address the reviewer will use. Run the following in Bash or Zsh and enter a password of at least 12 characters when prompted.
 
 ```sh
 printf 'Reviewer password: ' >&2
@@ -57,7 +59,7 @@ printf '%s' "$reviewer_password" | pnpm --silent reviewer:hash
 unset reviewer_password
 ```
 
-Copy the printed hash to `REVIEWER_PASSWORD_HASH`, then use that email and the original password on `/login`. Restart the local app after changing credentials. The reviewer portal works independently of the customer demo setting.
+Copy the printed hash to `REVIEWER_PASSWORD_HASH`, then use that email and the original password on `/login`. Restart the local app after changing credentials. A configured reviewer signs in independently of the customer demo setting.
 
 ## Database commands
 

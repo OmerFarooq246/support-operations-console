@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { demoReviewerCredentials, demoReviewerSubject } from "./demo-reviewer";
 import { ApiError } from "./http";
 
 const maxAge = 8 * 60 * 60;
@@ -52,6 +53,9 @@ export function readSession(cookieHeader: string | null, role: Session["role"]) 
   }
   const session = sessionSchema.safeParse(value);
   if (!session.success || session.data.role !== role || session.data.expires <= Date.now() / 1000) {
+    return null;
+  }
+  if (role === "reviewer" && session.data.subject === demoReviewerSubject && !demoReviewerCredentials()) {
     return null;
   }
   return session.data;

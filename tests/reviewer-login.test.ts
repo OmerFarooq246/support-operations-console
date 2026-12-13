@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { POST as demoSession } from "../app/api/demo/session/route";
 import { POST as reviewerLogin } from "../app/api/session/route";
 import { hashReviewerPassword } from "../lib/server/reviewer-credentials";
-import { requireSession } from "../lib/server/session";
+import { readSession, requireSession } from "../lib/server/session";
 
 function post(path: string, body: unknown) {
   return new Request(`http://localhost${path}`, {
@@ -54,4 +54,35 @@ test("reviewer credentials issue a reviewer session independently of demo access
   const oldReviewerLogin = await demoSession(post("/api/demo/session", { role: "reviewer", accessSecret: password }));
   assert.equal(oldReviewerLogin.status, 400);
   assert.equal(oldReviewerLogin.headers.has("Set-Cookie"), false);
+});
+
+test("the public reviewer is available only in demo mode without a configured reviewer", async (t) => {
+  const requested = { email: "reviewer@email.com", password: "password" };
+  for (const key of ["ENABLE_DEMO_SESSIONS", "REVIEWER_EMAIL", "REVIEWER_PASSWORD_HASH", "SESSION_SECRET"]) {
+    const previous = process.env[key];
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
+  delete process.env.REVIEWER_EMAIL;
+  delete process.env.REVIEWER_PASSWORD_HASH;
+  process.env.ENABLE_DEMO_SESSIONS = "true";
+  process.env.SESSION_SECRET = randomBytes(32).toString("hex");
+
+  const invalid = await reviewerLogin(post("/api/session", { ...requested, password: "incorrect" }));
+  assert.equal(invalid.status, 401);
+  const valid = await reviewerLogin(post("/api/session", requested));
+  assert.equal(valid.status, 200);
+  const cookie = valid.headers.get("Set-Cookie");
+  assert.equal(readSession(cookie, "reviewer")?.subject, "demo-reviewer");
+
+  process.env.ENABLE_DEMO_SESSIONS = "false";
+  assert.equal((await reviewerLogin(post("/api/session", requested))).status, 503);
+  assert.equal(readSession(cookie, "reviewer"), null);
+
+  process.env.ENABLE_DEMO_SESSIONS = "true";
+  process.env.REVIEWER_EMAIL = "private@example.test";
+  assert.equal((await reviewerLogin(post("/api/session", requested))).status, 503);
+  assert.equal(readSession(cookie, "reviewer"), null);
 });

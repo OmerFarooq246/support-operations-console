@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { connection } from "next/server";
 import { RequestStatus } from "@/generated/prisma/enums";
+import { demoReviewerSubject } from "@/lib/server/demo-reviewer";
 import { db } from "@/lib/server/db";
 import { ApiError, json, respond } from "@/lib/server/http";
 import { requireSession } from "@/lib/server/session";
@@ -14,13 +15,14 @@ const query = z.object({
 export async function GET(request: Request) {
   await connection();
   return respond(async () => {
-    requireSession(request, "reviewer");
+    const reviewer = requireSession(request, "reviewer");
+    const customer = reviewer === demoReviewerSubject ? { demo: true } : undefined;
     const parsed = query.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!parsed.success) throw new ApiError(400, "invalid_queue_query");
     const { status, page, pageSize } = parsed.data;
 
     const requests = await db().supportRequest.findMany({
-      where: { status },
+      where: { status, customer },
       orderBy: status
         ? [{ createdAt: "desc" }, { id: "desc" }]
         : [{ escalation: { status: "asc" } }, { createdAt: "desc" }, { id: "desc" }],

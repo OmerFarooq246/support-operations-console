@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { demoReviewerCredentials } from "@/lib/server/demo-reviewer";
 import { ApiError, json, readJson, respond, verifyOrigin } from "@/lib/server/http";
 import { authenticateReviewer, reviewerLoginInput } from "@/lib/server/reviewer-credentials";
 import { expiredSessionCookie, readSession, sessionCookie, sessionRole } from "@/lib/server/session";
@@ -12,8 +13,12 @@ function requestedRole(request: Request) {
 export async function GET(request: Request) {
   await connection();
   return respond(async () => {
-    const session = readSession(request.headers.get("cookie"), requestedRole(request));
-    return json({ session: session && { role: session.role, subject: session.subject } });
+    const role = requestedRole(request);
+    const session = readSession(request.headers.get("cookie"), role);
+    return json({
+      session: session && { role: session.role, subject: session.subject },
+      ...(role === "reviewer" ? { demoReviewer: demoReviewerCredentials() } : {}),
+    });
   });
 }
 

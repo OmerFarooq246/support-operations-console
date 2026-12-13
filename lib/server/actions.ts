@@ -1,6 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import type { ActionKind, Order, SupportRequest } from "@/generated/prisma/client";
 import { db } from "./db";
+import { demoReviewerSubject } from "./demo-reviewer";
 import { ApiError } from "./http";
 import { actionOutcome, evaluateAction, explain } from "./policy";
 import type { ActionOutcome } from "./policy";
@@ -111,6 +112,13 @@ export async function decideEscalation(
   if (!parent) throw new ApiError(404, "escalation_unavailable");
   return db().$transaction(async (tx) => {
     const request = await lockRequest(tx, parent.requestId);
+    if (reviewerId === demoReviewerSubject) {
+      const customer = await tx.customer.findUnique({
+        where: { id: request.customerId, demo: true },
+        select: { id: true },
+      });
+      if (!customer) throw new ApiError(404, "escalation_unavailable");
+    }
     await tx.$queryRaw`SELECT id FROM escalations WHERE id = ${id} FOR UPDATE`;
     const escalation = await tx.escalation.findUniqueOrThrow({ where: { id } });
     if (escalation.status !== "pending" || escalation.version !== version) {

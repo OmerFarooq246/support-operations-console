@@ -1,5 +1,6 @@
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { demoReviewerCredentials, demoReviewerSubject } from "./demo-reviewer";
 import { ApiError } from "./http";
 
 const emailSchema = z.email().max(254).transform((email) => email.toLowerCase());
@@ -30,6 +31,12 @@ export async function hashReviewerPassword(password: string) {
 }
 
 export async function authenticateReviewer(input: z.output<typeof reviewerLoginInput>) {
+  const demo = demoReviewerCredentials();
+  if (demo) {
+    if (input.email === demo.email && input.password === demo.password) return demoReviewerSubject;
+    throw new ApiError(401, "invalid_credentials");
+  }
+
   const email = emailSchema.safeParse(process.env.REVIEWER_EMAIL?.trim());
   const credential = process.env.REVIEWER_PASSWORD_HASH?.match(hashFormat);
   if (!email.success || !credential) throw new ApiError(503, "reviewer_login_unavailable");
