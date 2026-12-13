@@ -4,6 +4,8 @@ Next.js app for an ecommerce support agent and reviewer console. Refunds and can
 
 ## Reviewer walkthrough
 
+See the reviewer dashboard in action in the [Loom walkthrough](https://www.loom.com/share/a4ca88de7c774bf6930c3ece2745b954).
+
 Open the [live demo](https://support-operations-console-tan.vercel.app/) and select **Use demo credentials**, then sign in. The demo reviewer can see only synthetic customer requests.
 
 1. Open **Pending review** and use **Refunds** or **Cancellations** to narrow the queue.
