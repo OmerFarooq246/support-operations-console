@@ -158,13 +158,15 @@ export function useResource<T>(path: string | null, interval = 0) {
 
 export function errorMessage(error: unknown, fallback: string) {
   if (!(error instanceof RequestError)) return fallback;
-  if (error.accessLost) return "Your session changed or expired. Sign in again to continue.";
   switch (error.body.error) {
     case "demo_unavailable": return "Demo sign-in is disabled for this environment.";
-    case "reviewer_access_denied": return "That reviewer access key didn’t match. Try again.";
+    case "invalid_credentials": return "The email or password is incorrect.";
+    case "invalid_login": return "Enter a valid email and password.";
+    case "reviewer_login_unavailable": return "Reviewer sign-in hasn’t been configured.";
+    case "session_unavailable": return "Sign-in is temporarily unavailable.";
     case "demo_customer_unavailable": return "That demo customer is unavailable. Choose another customer.";
     case "request_unavailable": return "This request is no longer available.";
     case "run_claim_lost": return "This message is still being processed. Check its status again.";
-    default: return fallback;
+    default: return error.accessLost ? "Your session changed or expired. Sign in again to continue." : fallback;
   }
 }

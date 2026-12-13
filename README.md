@@ -13,7 +13,7 @@ Use Node.js 22, pnpm 12.14.0, and a PostgreSQL database. For local PostgreSQL, c
    cp .env.example .env
    ```
 
-2. Set the database URLs and credentials in `.env` using the [environment variables](#environment-variables) below. Set `ENABLE_DEMO_SESSIONS=true` to sign in with synthetic customers or a demo reviewer.
+2. Set the database URLs and credentials in `.env` using the [environment variables](#environment-variables) below. Set `ENABLE_DEMO_SESSIONS=true` to use synthetic customer profiles. [Configure the reviewer login](#reviewer-login) to open the reviewer portal.
 3. Apply the migrations and load the demo data.
 
    ```sh
@@ -22,7 +22,7 @@ Use Node.js 22, pnpm 12.14.0, and a PostgreSQL database. For local PostgreSQL, c
    pnpm db:seed
    ```
 
-4. Start the app with `pnpm dev`. Open the [review queue](http://localhost:3000) or [customer chat](http://localhost:3000/chat).
+4. Start the app with `pnpm dev`. Open the [sign-in page](http://localhost:3000/login) and choose the [reviewer portal](http://localhost:3000/reviewer) or [customer portal](http://localhost:3000/customer).
 
 To run a local production build, use `pnpm build` followed by `pnpm start`.
 
@@ -37,12 +37,27 @@ Copy [`.env.example`](.env.example) to `.env` for local use. Keep credentials in
 | `GEMINI_API_KEY` | Gemini API key for customer chat. The reviewer console and test suite don’t need a live model. |
 | `GEMINI_MODEL` | Optional model override. Defaults to `gemini-3.1-flash-lite`. |
 | `SESSION_SECRET` | Private signing value for customer and reviewer session cookies. Set it to at least 32 characters. |
-| `DEMO_REVIEWER_SECRET` | Private access key a reviewer enters to open the demo queue. Use a separate value from `SESSION_SECRET`. |
+| `REVIEWER_EMAIL` | Email address for the configured reviewer account. |
+| `REVIEWER_PASSWORD_HASH` | Salted password hash printed by `pnpm reviewer:hash`. Enter the original password on the sign-in page. |
 | `ENABLE_DEMO_SESSIONS` | Defaults to `false`. Set it to `true` to list seeded customers and issue demo sessions. When disabled, new demo sign-ins are unavailable. |
 | `STORE_TIME_ZONE` | Time zone used to interpret relative order dates such as “yesterday.” Defaults to `Asia/Karachi`. |
 | `TEST_DATABASE_URL` | Dedicated PostgreSQL database for `pnpm test:backend`. Optional for local app use. |
 
 For local PostgreSQL, `DATABASE_URL` and `DIRECT_URL` can use the same URL. A local URL looks like `postgresql://USER:PASSWORD@127.0.0.1:5432/support_op_console`. Use a separate database such as `support_op_console_test` for integration tests.
+
+## Reviewer login
+
+Set `REVIEWER_EMAIL` to the address the reviewer will use. Run the following in Bash or Zsh and enter a password of at least 12 characters when prompted.
+
+```sh
+printf 'Reviewer password: ' >&2
+IFS= read -rs reviewer_password
+printf '\n' >&2
+printf '%s' "$reviewer_password" | pnpm --silent reviewer:hash
+unset reviewer_password
+```
+
+Copy the printed hash to `REVIEWER_PASSWORD_HASH`, then use that email and the original password on `/login`. Restart the local app after changing credentials. The reviewer portal works independently of the customer demo setting.
 
 ## Database commands
 
@@ -58,26 +73,27 @@ Browse the database relationships in the [SVG diagram](docs/schema.svg) or [PNG 
 
 ## Try the demo
 
-1. Open **Customer chat** at `/chat`, choose **Demo Customer One**, and send `Refund order 1045.` to create a PKR 15,000 proposal for review.
-2. Open the **Review queue** at `/` in a separate browser profile. Enter `DEMO_REVIEWER_SECRET` and select the request to see the proposed action, order details, policy rationale, and tool activity.
+1. Open the **Customer portal** at `/customer`, choose **Demo Customer One**, and send `Refund order 1045.` to create a PKR 15,000 proposal for review. Press Enter to send or Shift+Enter to insert a new line.
+2. Sign in at `/login` to open the **Reviewer portal** at `/reviewer`. Select the request to see the proposed action, order details, policy rationale, and tool activity.
 3. Approve to execute the action after a final eligibility check, or reject to close the review. To try concurrent approval, open the same pending proposal in two reviewer sessions. The second session receives the updated state.
 
-Tabs in the same browser profile share a session cookie. Use separate profiles to keep chat and review signed in together.
+The customer and reviewer portals have separate session cookies. Use two browser profiles to simulate concurrent reviewer sessions.
 
 Other seeded orders for Demo Customer One include `1041` (unpaid, eligible for cancellation), `1043` (eligible for automatic refund), `1044` (already shipped), and `1048` (already refunded). Order `2041` belongs to Demo Customer Two.
 
 ## API reference
 
-The API uses JSON and an HTTP-only session cookie. Retain the cookie from sign-in when calling customer or reviewer endpoints. Use `Content-Type: application/json` for requests with a JSON body.
+The API uses JSON and separate HTTP-only session cookies for customer and reviewer access. Retain the relevant cookie when calling a protected endpoint. Use `Content-Type: application/json` for requests with a JSON body.
 
 ### Sessions
 
 | Method and path | What it does |
 | --- | --- |
 | `GET /api/demo/session` | List available seeded customer identities when demo sessions are enabled. |
-| `POST /api/demo/session` | Start a customer session with `{"role":"customer","userId":"demo-customer-1"}`, or a reviewer session with `{"role":"reviewer","accessSecret":"<reviewer access key>"}`. |
-| `GET /api/session` | Return the current session’s role and subject, or `null` if signed out. |
-| `DELETE /api/session` | Sign out by clearing the session cookie. |
+| `POST /api/demo/session` | Start a demo customer session with `{"role":"customer","userId":"demo-customer-1"}`. |
+| `POST /api/session` | Sign in as a reviewer with JSON fields `email` and `password`. |
+| `GET /api/session?role=<role>` | Return the requested session or `null` if signed out. Use `customer` or `reviewer` as the role. |
+| `DELETE /api/session?role=<role>` | Clear the session cookie for the given role. |
 
 ### Customer chat
 
@@ -112,7 +128,7 @@ Run `pnpm check` for lint, type checking, and unit tests. Run `pnpm build` to ve
 
 ### PostgreSQL integration tests
 
-Create a dedicated test database and set `TEST_DATABASE_URL` to its URL. Export that variable in the shell you’ll use to prepare the database. Set `ENABLE_DEMO_SESSIONS=true`, `SESSION_SECRET`, and `DEMO_REVIEWER_SECRET` in `.env`. The suite creates database records and uses simulated Gemini responses.
+Create a dedicated test database and set `TEST_DATABASE_URL` to its URL. Export that variable in the shell you’ll use to prepare the database. Set `ENABLE_DEMO_SESSIONS=true` and `SESSION_SECRET` in `.env`. The suite creates database records and uses temporary reviewer credentials and simulated Gemini responses.
 
 ```sh
 export TEST_DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5432/support_op_console_test'

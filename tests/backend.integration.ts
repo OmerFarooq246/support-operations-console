@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { randomInt, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { GenerateContentResponse } from "@google/genai";
 import type { Content, FunctionCall, GenerateContentParameters } from "@google/genai";
 import { POST as submitMessage } from "../app/api/messages/route";
 import { POST as demoSession } from "../app/api/demo/session/route";
 import { POST as decide } from "../app/api/support/escalations/[id]/decision/route";
+import { POST as reviewerLogin } from "../app/api/session/route";
+import { hashReviewerPassword } from "../lib/server/reviewer-credentials";
 import { db } from "../lib/server/db";
 import { handleMessage } from "../lib/server/messages";
 
@@ -51,8 +53,9 @@ function post(path: string, data: unknown, cookie?: string, key?: string) {
   return new Request(`http://localhost${path}`, { method: "POST", body: JSON.stringify(data), headers });
 }
 
-async function session(data: unknown) {
-  const response = await demoSession(post("/api/demo/session", data));
+async function session(path: string, data: unknown) {
+  const route = path === "/api/session" ? reviewerLogin : demoSession;
+  const response = await route(post(path, data));
   assert.equal(response.status, 200);
   const cookie = response.headers.get("set-cookie")?.split(";")[0];
   assert.ok(cookie);
@@ -60,7 +63,7 @@ async function session(data: unknown) {
 }
 
 async function verify() {
-  const customerCookie = await session({ role: "customer", userId });
+  const customerCookie = await session("/api/demo/session", { role: "customer", userId });
   const unsupportedField = await submitMessage(post("/api/messages", {
     userId, message: "Hello", createdAt: "2000-01-01T00:00:00Z",
   }, customerCookie, randomUUID()));
@@ -122,8 +125,14 @@ async function verify() {
   assert.equal(pending.data.status, "escalated");
   assert.equal(await client.refund.count({ where: { orderId: guarded } }), 0);
   const escalation = await client.escalation.findUniqueOrThrow({ where: { requestId: pending.data.requestId } });
-  const reviewerInput = { role: "reviewer", accessSecret: process.env.DEMO_REVIEWER_SECRET };
-  const reviewers = await Promise.all([session(reviewerInput), session(reviewerInput)]);
+  const email = "reviewer@example.test";
+  const password = randomBytes(24).toString("hex");
+  process.env.REVIEWER_EMAIL = email;
+  process.env.REVIEWER_PASSWORD_HASH = await hashReviewerPassword(password);
+  const reviewers = await Promise.all([
+    session("/api/session", { email, password }),
+    session("/api/session", { email, password }),
+  ]);
   const approvals = await Promise.all(reviewers.map((cookie) => decide(
     post(`/api/support/escalations/${escalation.id}/decision`, { decision: "approve", version: 1 }, cookie),
     { params: Promise.resolve({ id: escalation.id }) },

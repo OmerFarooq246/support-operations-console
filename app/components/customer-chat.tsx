@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, KeyboardEvent } from "react";
 import { errorMessage, post, request, RequestError, useResource } from "./api";
 import type { Customer, MessageResult, Session } from "./api";
 import { Badge, Mark, Notice } from "./presentation";
-import { Shell } from "./shell";
+import { CustomerShell } from "./shell";
 
 type Submission = { key: string; message: string; conversationId?: string };
 type Conversation = {
@@ -39,10 +39,9 @@ function saveConversation(userId: string, conversation: Conversation) {
 }
 
 export function CustomerChat() {
-  const session = useResource<{ session: Session | null }>("/api/session");
+  const session = useResource<{ session: Session | null }>("/api/session?role=customer");
   const customers = useResource<{ customers: Customer[] }>("/api/demo/session");
-  const current = session.data?.session;
-  const customer = current?.role === "customer" ? current : null;
+  const customer = session.data?.session;
   const [error, setError] = useState("");
   const [changing, setChanging] = useState(false);
 
@@ -63,24 +62,23 @@ export function CustomerChat() {
   async function signOut() {
     setError("");
     try {
-      await request("/api/session", { method: "DELETE" });
+      await request("/api/session?role=customer", { method: "DELETE" });
       if (customer) saveConversation(customer.subject, { turns: [] });
       await session.refresh();
     } catch (error) {
-      setError(errorMessage(error, "Couldn’t sign out. Try again."));
+      setError(errorMessage(error, "Couldn’t end your session. Try again."));
     }
   }
 
-  return <Shell mode="customer" sessionLabel={customer && (customers.data?.customers.find(({ id }) => id === customer.subject)?.displayName ?? "Customer session") || undefined} onSignOut={signOut}>
-    <div className="page-heading" data-enter><div><h1>Customer support chat</h1><p>Ask about an order, request a refund, or cancel an order before it ships.</p></div></div>
+  const displayName = customer && (customers.data?.customers.find(({ id }) => id === customer.subject)?.displayName ?? "Customer");
+  return <CustomerShell customer={displayName || undefined} onSignOut={signOut}>
     {error && <Notice error>{error}</Notice>}
     {!session.data && session.error ? <Notice error>Couldn’t check your session. <button className="text-button" onClick={session.refresh}>Try again</button></Notice>
       : !session.data ? <p role="status">Checking session…</p>
       : customer ? <Chat key={customer.subject} userId={customer.subject} onSessionLost={session.refresh} />
       : <section className="panel entry-panel customer-entry" aria-labelledby="customer-access">
-        <Mark variant="chat" /><h2 id="customer-access">Start a support chat</h2>
-        <p>Choose a seeded customer to try the chat with their orders.</p>
-        {current?.role === "reviewer" && <Notice>Starting a chat will replace your reviewer session in this browser.</Notice>}
+        <Mark variant="chat" /><h1 id="customer-access">Get help with an order</h1>
+        <p>Try the customer portal with a demo customer’s orders.</p>
         {customers.error ? <Notice error>{errorMessage(customers.error, "Couldn’t load demo customers.")} <button className="text-button" onClick={customers.refresh}>Try again</button></Notice>
           : customers.data ? (customers.data.customers.length ? <form className="entry-form" onSubmit={signIn}>
             <label htmlFor="customer">Demo customer</label>
@@ -88,10 +86,10 @@ export function CustomerChat() {
               <option value="">Choose a customer</option>
               {customers.data.customers.map(({ id, displayName }) => <option key={id} value={id}>{displayName}</option>)}
             </select>
-            <button className="button primary" disabled={changing}>{changing ? "Opening chat…" : "Start chat"} <span aria-hidden="true">→</span></button>
+            <button className="button primary" disabled={changing}>{changing ? "Opening chat…" : "Continue as customer"} <span aria-hidden="true">→</span></button>
           </form> : <Notice>No demo customers are available.</Notice>) : <p role="status">Loading customers…</p>}
       </section>}
-  </Shell>;
+  </CustomerShell>;
 }
 
 function Chat({ userId, onSessionLost }: { userId: string; onSessionLost: () => void }) {
@@ -100,10 +98,12 @@ function Chat({ userId, onSessionLost }: { userId: string; onSessionLost: () => 
   const [activity, setActivity] = useState<"idle" | "sending" | "processing" | "retry">("idle");
   const [error, setError] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const transcript = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (conversation.turns.length || conversation.pending) end.current?.scrollIntoView({ block: "nearest" });
+    if (transcript.current && (conversation.turns.length || conversation.pending)) {
+      transcript.current.scrollTop = transcript.current.scrollHeight;
+    }
   }, [conversation]);
 
   function update(next: Conversation) {
@@ -142,36 +142,77 @@ function Chat({ userId, onSessionLost }: { userId: string; onSessionLost: () => 
     if (text && !conversation.pending) void send({ key: crypto.randomUUID(), message: text, conversationId: conversation.id }, true);
   }
 
-  return <section className="panel chat-panel" aria-labelledby="conversation-title">
-    <div className="panel-bar">
-      <h2 id="conversation-title">Conversation</h2>
-      {!!conversation.turns.length && !conversation.pending && <button className="button secondary" onClick={() => { update({ turns: [] }); setMessage(""); input.current?.focus(); }}>Start new chat</button>}
-    </div>
-    <div className="transcript" role="log" aria-label="Chat messages" aria-relevant="additions text">
-      {!conversation.turns.length && !conversation.pending && <div className="chat-welcome">
-        <Mark variant="chat" />
-        <h3>Order support</h3><p>Include the order number if you’re asking about a specific order.</p>
-        <div className="prompt-list">{prompts[userId]?.map((prompt) => <button className="button secondary" type="button" key={prompt} onClick={() => { setMessage(prompt); input.current?.focus(); }}>{prompt} <span aria-hidden="true">↗</span></button>)}</div>
-      </div>}
-      {conversation.turns.map(({ sent, result }) => <div key={sent.key} className="turn">
-        <div className="bubble customer-bubble"><strong>You</strong><p>{sent.message}</p></div>
-        <div className="bubble"><div className="bubble-title"><strong>Support</strong><Badge status={result.status} /></div><p>{result.reply ?? "No reply was recorded for this request."}</p></div>
-      </div>)}
-      {conversation.pending && <div className="turn"><div className="bubble customer-bubble"><strong>You</strong><p>{conversation.pending.message}</p></div></div>}
-      <div ref={end} />
-    </div>
-    <form className="composer" onSubmit={submit}>
-      {error && <Notice error>{error}</Notice>}
-      {conversation.pending ? <div className="pending-message">
-        <p role="status">{activity === "sending" ? "Waiting for support…" : activity === "processing" ? "The support agent is still processing your message." : "This message is awaiting a response."}</p>
-        {activity !== "sending" && <button type="button" className="button secondary" onClick={() => { if (conversation.pending) void send(conversation.pending, false); }}>{activity === "retry" ? "Retry message" : "Check status"}</button>}
-      </div> : <>
-        <label htmlFor="support-message">Your message</label>
-        <div className="composer-input">
-          <textarea id="support-message" ref={input} value={message} maxLength={4000} rows={3} required onChange={(event) => setMessage(event.target.value)} placeholder="Enter your order question or request" />
-          <button className="button primary" disabled={!message.trim()}>Send message <span aria-hidden="true">↑</span></button>
+  function handleComposerKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    if (!event.repeat && !conversation.pending && message.trim()) {
+      event.currentTarget.form?.requestSubmit();
+    }
+  }
+
+  function startNewChat() {
+    update({ turns: [] });
+    setMessage("");
+    input.current?.focus();
+  }
+
+  const empty = !conversation.turns.length && !conversation.pending;
+  return (
+    <section className="chat-panel" aria-labelledby="conversation-title" data-enter>
+      <header className="chat-toolbar">
+        <h1 id="conversation-title">Order support</h1>
+        <button className="button secondary" disabled={empty || !!conversation.pending} onClick={startNewChat}><span aria-hidden="true">+</span> New chat</button>
+      </header>
+      <div ref={transcript} className={`transcript${empty ? " transcript-empty" : ""}`} role="log" aria-label="Chat messages" aria-relevant="additions text">
+        <div className="transcript-column">
+          {empty && <div className="chat-welcome">
+            <Mark variant="chat" />
+            <h2>How can we help?</h2>
+            <p>Track an order, request a refund, or cancel an order before it ships.</p>
+            <div className="prompt-list">{prompts[userId]?.map((prompt) => (
+              <button className="button secondary" type="button" key={prompt} onClick={() => { setMessage(prompt); input.current?.focus(); }}>
+                {prompt} <span aria-hidden="true">↗</span>
+              </button>
+            ))}</div>
+          </div>}
+          {conversation.turns.map(({ sent, result }) => (
+            <div key={sent.key} className="turn">
+              <CustomerMessage message={sent.message} />
+              <div className="support-message">
+                <Mark />
+                <div className="bubble">
+                  <div className="bubble-title"><strong>Support assistant</strong><Badge status={result.status} /></div>
+                  <p>{result.reply ?? "No reply was recorded for this request."}</p>
+                </div>
+              </div>
+            </div>
+          ))}
+          {conversation.pending && <div className="turn"><CustomerMessage message={conversation.pending.message} /></div>}
         </div>
-      </>}
-    </form>
-  </section>;
+      </div>
+      <form className="composer" onSubmit={submit}>
+        <div className="composer-inner">
+          {error && <Notice error>{error}</Notice>}
+          {conversation.pending && <div className="pending-message">
+            <p role="status">{activity === "sending" ? "Waiting for support…" : activity === "processing" ? "The support agent is still processing your message." : "This message is awaiting a response."}</p>
+            {activity !== "sending" && <button type="button" className="button secondary" onClick={() => { if (conversation.pending) void send(conversation.pending, false); }}>{activity === "retry" ? "Retry message" : "Check status"}</button>}
+          </div>}
+          <label className="visually-hidden" htmlFor="support-message">Your message</label>
+          <div className="composer-input">
+            <textarea id="support-message" ref={input} value={message} maxLength={4000} rows={2} readOnly={!!conversation.pending}
+              aria-describedby="composer-shortcuts" onChange={(event) => setMessage(event.target.value)} onKeyDown={handleComposerKey}
+              placeholder={conversation.pending ? "Waiting for the current message" : "Ask about your order…"} />
+            <button className="button primary send-button" aria-label="Send message" disabled={!message.trim() || !!conversation.pending}>
+              <span aria-hidden="true">↑</span>
+            </button>
+          </div>
+          <p className="composer-shortcuts" id="composer-shortcuts"><kbd>Enter</kbd> to send · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</p>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function CustomerMessage({ message }: { message: string }) {
+  return <div className="bubble customer-bubble"><strong className="visually-hidden">You</strong><p>{message}</p></div>;
 }

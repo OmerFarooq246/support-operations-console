@@ -6,7 +6,7 @@ const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Support Ops | Review queue",
+  title: "Support Ops",
   description: "Review refund and cancellation requests, inspect order evidence, and record support decisions.",
   openGraph: {
     type: "website",

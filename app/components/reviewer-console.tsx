@@ -1,53 +1,35 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { errorMessage, post, request, RequestError, useResource } from "./api";
-import type { Decision, Escalation, Queue, QueueItem, RequestDetail, Session } from "./api";
+import type { Decision, Escalation, Queue, QueueItem, RequestDetail } from "./api";
 import { Badge, label, Mark, money, Notice, rationale, statuses, Timestamp } from "./presentation";
 import { ReviewDetail } from "./review-detail";
-import { Shell } from "./shell";
+import { ReviewerShell } from "./shell";
 
 export function ReviewerConsole() {
-  const session = useResource<{ session: Session | null }>("/api/session");
-  const active = session.data?.session?.role === "reviewer";
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string>();
   const [accessError, setAccessError] = useState("");
   const detailPanel = useRef<HTMLElement>(null);
-  const [signingIn, setSigningIn] = useState(false);
   const query = new URLSearchParams({ page: String(page) });
   if (filter !== "all") query.set("status", filter);
-  const queue = useResource<Queue>(active ? `/api/support/requests?${query}` : null, 10_000);
+  const queue = useResource<Queue>(`/api/support/requests?${query}`, 10_000);
   const requestId = selected;
-  const detail = useResource<{ request: RequestDetail }>(active && requestId ? `/api/support/requests/${requestId}` : null, 5_000);
+  const detail = useResource<{ request: RequestDetail }>(requestId ? `/api/support/requests/${requestId}` : null, 5_000);
   const accessLost = [queue.error, detail.error].some((error) => error instanceof RequestError && error.accessLost);
 
-  async function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    setSigningIn(true);
-    setAccessError("");
-    try {
-      await post("/api/demo/session", { role: "reviewer", accessSecret: new FormData(form).get("accessSecret") });
-      form.reset();
-      await session.refresh();
-      await queue.refresh();
-    } catch (error) {
-      setAccessError(errorMessage(error, "Couldn’t sign in. Try again."));
-    } finally {
-      setSigningIn(false);
-    }
-  }
+  useEffect(() => {
+    if (accessLost) window.location.replace("/login");
+  }, [accessLost]);
 
   async function signOut() {
     setAccessError("");
     try {
-      await request("/api/session", { method: "DELETE" });
-      setSelected(undefined);
-      await session.refresh();
+      await request("/api/session?role=reviewer", { method: "DELETE" });
+      window.location.replace("/login");
     } catch (error) {
       setAccessError(errorMessage(error, "Couldn’t sign out. Try again."));
     }
@@ -84,40 +66,13 @@ export function ReviewerConsole() {
   }
 
   return (
-    <Shell mode="reviewer" sessionLabel={active && !accessLost ? "Reviewer session" : undefined} onSignOut={signOut}>
+    <ReviewerShell signedIn={!accessLost} onSignOut={signOut}>
       <div className="page-heading" data-enter>
-        <div><h1>Support review queue</h1><p>Review escalated requests and see how the agent handled refunds and cancellations.</p></div>
-        {active && !accessLost && <button className="button secondary" onClick={() => { void queue.refresh(); void detail.refresh(); }}><span className="refresh-symbol" aria-hidden="true">↻</span> Refresh queue</button>}
+        <div><h1>Reviewer portal</h1><p>Review escalated requests and see how the agent handled refunds and cancellations.</p></div>
+        {!accessLost && <button className="button secondary" onClick={() => { void queue.refresh(); void detail.refresh(); }}><span className="refresh-symbol" aria-hidden="true">↻</span> Refresh queue</button>}
       </div>
-      {accessError && active && !accessLost && <Notice error>{accessError}</Notice>}
-      {!session.data && session.error ? <Notice error>Couldn’t check your session. <button className="text-button" onClick={session.refresh}>Try again</button></Notice>
-        : !session.data ? <p role="status">Checking session…</p>
-        : !active || accessLost ? (
-          <div className="review-layout">
-            <section className="panel entry-panel" aria-labelledby="reviewer-access">
-              <Mark variant="lock" />
-              <h2 id="reviewer-access">Reviewer access</h2>
-              <p>Enter the demo reviewer access key to open the queue.</p>
-              {session.data.session?.role === "customer" && <Notice>Signing in will replace your customer session in this browser.</Notice>}
-              {accessLost && <Notice error>Your reviewer session expired or changed.</Notice>}
-              <form onSubmit={signIn} className="entry-form">
-                <label htmlFor="access-secret">Reviewer access key</label>
-                <input id="access-secret" name="accessSecret" type="password" autoComplete="current-password" required maxLength={256} />
-                {accessError && <Notice error>{accessError}</Notice>}
-                <button className="button primary" disabled={signingIn}>{signingIn ? "Signing in…" : "Open review queue"} <span aria-hidden="true">→</span></button>
-              </form>
-            </section>
-            <aside className="panel workflow-panel" aria-labelledby="workflow-heading">
-              <h2 id="workflow-heading">How reviews work</h2>
-              <ol className="workflow">
-                <li><span className="workflow-node" aria-hidden="true">1</span><div><strong>Read the request</strong><p>See what the customer asked and why the agent escalated it.</p></div></li>
-                <li><span className="workflow-node" aria-hidden="true">2</span><div><strong>Check the order</strong><p>Compare the proposed action with the latest order and payment details.</p></div></li>
-                <li><span className="workflow-node" aria-hidden="true">3</span><div><strong>Record a decision</strong><p>Approval runs the action after the server rechecks eligibility.</p></div></li>
-              </ol>
-              <Link className="arrow-link" href="/chat">Open customer chat <span aria-hidden="true">↗</span></Link>
-            </aside>
-          </div>
-        ) : (
+      {accessError && !accessLost && <Notice error>{accessError}</Notice>}
+      {accessLost ? <p role="status">Opening reviewer sign-in…</p> : (
           <div className="review-layout">
             <section className="panel queue-panel" aria-labelledby="request-list">
               <div className="panel-bar">
@@ -144,7 +99,7 @@ export function ReviewerConsole() {
             </section>
             <section className="panel detail-panel" aria-label="Request details" ref={detailPanel} tabIndex={-1}>
               {!!detail.error && <div className="panel-message"><Notice error>{errorMessage(detail.error, "Couldn’t refresh the request. Decisions are paused until the details reload.")}</Notice></div>}
-              {detail.data ? <DecisionPanel key={detail.data.request.id} item={detail.data.request} stale={!!detail.error} onApply={applyDecision} onSessionLost={session.refresh} onRefresh={detail.refresh} />
+              {detail.data ? <DecisionPanel key={detail.data.request.id} item={detail.data.request} stale={!!detail.error} onApply={applyDecision} onSessionLost={() => window.location.replace("/login")} onRefresh={detail.refresh} />
                 : !detail.error && <div className="detail-placeholder">
                   <Mark variant="file" />
                   <h2>{requestId ? "Loading request…" : "Request details"}</h2>
@@ -153,7 +108,7 @@ export function ReviewerConsole() {
             </section>
           </div>
         )}
-    </Shell>
+    </ReviewerShell>
   );
 }
 

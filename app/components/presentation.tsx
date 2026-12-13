@@ -69,7 +69,7 @@ export function Badge({ status, escalation, showOrigin }: {
   return <span className={`badge badge-${state}`}><i aria-hidden="true" />{text}</span>;
 }
 
-export function Mark({ variant = "brand" }: { variant?: "brand" | "inbox" | "chat" | "lock" | "file" }) {
+export function Mark({ variant = "brand" }: { variant?: "brand" | "inbox" | "chat" | "file" }) {
   return <span aria-hidden="true" className={`mark mark-${variant}`}><i /><i /><i /></span>;
 }
 

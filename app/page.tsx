@@ -1,5 +1,5 @@
-import { ReviewerConsole } from "./components/reviewer-console";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <ReviewerConsole />;
+  redirect("/login");
 }

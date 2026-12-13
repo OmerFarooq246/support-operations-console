@@ -2,10 +2,10 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "./http";
 
-const cookieName = "support_session";
 const maxAge = 8 * 60 * 60;
+export const sessionRole = z.enum(["customer", "reviewer"]);
 const sessionSchema = z.object({
-  role: z.enum(["customer", "reviewer"]),
+  role: sessionRole,
   subject: z.string().min(1),
   expires: z.number().int(),
 });
@@ -17,26 +17,27 @@ function signature(payload: string) {
   return createHmac("sha256", secret).update(payload).digest("base64url");
 }
 
-export function constantTimeEqual(left: string, right: string) {
+function constantTimeEqual(left: string, right: string) {
   const a = Buffer.from(left);
   const b = Buffer.from(right);
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function cookie(token: string, age: number) {
+function cookie(role: Session["role"], token: string, age: number) {
   const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  return `${cookieName}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${secure}`;
+  return `support_${role}_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${secure}`;
 }
 
 export function sessionCookie(role: Session["role"], subject: string) {
   const payload = Buffer.from(JSON.stringify({
     role, subject, expires: Math.floor(Date.now() / 1000) + maxAge,
   })).toString("base64url");
-  return cookie(`${payload}.${signature(payload)}`, maxAge);
+  return cookie(role, `${payload}.${signature(payload)}`, maxAge);
 }
 
-export function readSession(request: Request) {
-  const token = request.headers.get("cookie")?.split(";")
+export function readSession(cookieHeader: string | null, role: Session["role"]) {
+  const cookieName = `support_${role}_session`;
+  const token = cookieHeader?.split(";")
     .map((part) => part.trim()).find((part) => part.startsWith(`${cookieName}=`))
     ?.slice(cookieName.length + 1);
   const parts = token?.split(".");
@@ -50,19 +51,21 @@ export function readSession(request: Request) {
     return null;
   }
   const session = sessionSchema.safeParse(value);
-  if (!session.success || session.data.expires <= Date.now() / 1000) {
+  if (!session.success || session.data.role !== role || session.data.expires <= Date.now() / 1000) {
     return null;
   }
   return session.data;
 }
 
-export function expiredSessionCookie() {
-  return cookie("", 0);
+export function expiredSessionCookie(role: Session["role"]) {
+  return cookie(role, "", 0);
 }
 
 export function requireSession(request: Request, role: Session["role"]) {
-  const session = readSession(request);
-  if (!session) throw new ApiError(401, "session_required");
-  if (session.role !== role) throw new ApiError(403, "role_required");
-  return session.subject;
+  const cookieHeader = request.headers.get("cookie");
+  const session = readSession(cookieHeader, role);
+  if (session) return session.subject;
+  const otherRole = role === "customer" ? "reviewer" : "customer";
+  if (readSession(cookieHeader, otherRole)) throw new ApiError(403, "role_required");
+  throw new ApiError(401, "session_required");
 }
