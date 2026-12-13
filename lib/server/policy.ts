@@ -1,7 +1,7 @@
 import type { ActionKind, Order } from "@/generated/prisma/client";
 
 export const policyVersion = "2026-12-13";
-const reviewThreshold = 1_500_000;
+export const reviewThreshold = 1_500_000;
 
 const explanations: Record<string, string> = {
   order_unavailable: "I couldn’t find that order for your account. Please check the order number.",

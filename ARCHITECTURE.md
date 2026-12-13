@@ -15,7 +15,7 @@ Use integer minor units for amounts. Check any amount the customer states agains
 
 ## Tool Design
 
-`POST /api/messages` accepts `userId`, `message`, an optional `conversationId`, and a client-generated idempotency key. The assessment models one store and receives messages directly over HTTP. The API body supplies the customer ID that would normally come from verified channel metadata. Validate it against the caller's authenticated identity, using a seeded customer session in the demo browser flow. Reviewer actions require a reviewer session.
+`POST /api/messages` accepts `userId`, `message`, an optional `conversationId`, and a client-generated idempotency key. The assessment models one store and receives messages directly over HTTP. The API body supplies the customer ID that would normally come from verified channel metadata. Validate it against the caller's authenticated identity, using an optional seeded customer session in the chat portal and API tests. The app opens on reviewer sign-in, and reviewer actions require a reviewer session.
 
 The route handler persists the message and starts an agent run with recent messages from the same authorized conversation. It supplies the newest message's server-recorded timestamp and the store time zone to Gemini. A bounded loop using `@google/genai` and `gemini-3.1-flash-lite` lets Gemini answer directly or choose a tool. Zod validates API inputs and tool arguments. The tool dispatcher supplies the verified `userId` as server-side context. After a tool call, the loop returns its structured result to Gemini. It ends on a reply or a step limit. After a refund or cancellation call returns an outcome, the turn moves to response generation only.
 
