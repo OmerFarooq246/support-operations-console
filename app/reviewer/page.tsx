@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { readSession } from "@/lib/server/session";
 import { ReviewerConsole } from "../components/reviewer-console";
 
-export const metadata: Metadata = { title: "Reviewer portal | Support Ops" };
+export const metadata: Metadata = { title: "Review Queue | Support Ops" };
 
 async function ReviewerPage() {
   const cookie = (await headers()).get("cookie");

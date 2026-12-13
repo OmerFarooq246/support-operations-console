@@ -11,15 +11,14 @@ export function ReviewerShell({ signedIn, onSignOut, children }: {
     <div className="workspace">
       <a className="skip-link" href="#main">Skip to content</a>
       <aside className="rail">
-        <Link className="brand" href="/login"><Mark /><span>Support Ops</span></Link>
-        <nav aria-label="Portals" className="navigation">
-          <Link href="/reviewer" aria-current="page"><Mark variant="inbox" /> Reviewer portal</Link>
-          <Link href="/customer"><Mark variant="chat" /> Customer portal</Link>
+        <Link className="brand" href="/reviewer"><Mark /><span>Support Ops</span></Link>
+        <nav aria-label="Reviewer navigation" className="navigation">
+          <Link href="/reviewer" aria-current="page"><Mark variant="inbox" /> Review Queue</Link>
         </nav>
       </aside>
       <div className="work-area">
         <header className="topbar">
-          <div className="breadcrumb"><span>Reviewer portal</span><span aria-hidden="true">/</span><strong>Requests</strong></div>
+          <div className="breadcrumb"><span>Reviewer workspace</span><span aria-hidden="true">/</span><strong>Review Queue</strong></div>
           {signedIn && <button className="text-button" onClick={onSignOut}>Sign out</button>}
         </header>
         <main id="main" className="main-content" tabIndex={-1}>{children}</main>
