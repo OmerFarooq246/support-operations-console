@@ -12,7 +12,6 @@ const claimDuration = 45_000;
 type MessageInput = {
   userId: string;
   conversationId?: string;
-  tenantId?: string;
   message: string;
 };
 
@@ -27,7 +26,7 @@ function publicRequest(request: SupportRequest) {
 
 export async function handleMessage(input: MessageInput, key: string, generate?: Parameters<typeof runAgent>[1]) {
   const fingerprint = createHash("sha256").update(JSON.stringify([
-    input.conversationId ?? null, input.tenantId ?? process.env.DEMO_STORE_ID ?? "demo-store", input.message,
+    input.conversationId ?? null, input.message,
   ])).digest("hex");
   const model = modelName();
   const claimed = await db().$transaction(async (tx) => {
@@ -97,7 +96,7 @@ export async function handleMessage(input: MessageInput, key: string, generate?:
     });
     result = await runAgent({
       model, runId: run.id, requestId: request.id, claimId, customerId: input.userId,
-      message: message.text, history: history.reverse(),
+      message: message.text, receivedAt: message.createdAt, history: history.reverse(),
     }, generate);
   }
 

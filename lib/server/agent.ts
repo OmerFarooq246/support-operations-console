@@ -6,7 +6,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
 import { explain } from "./policy";
 import type { ActionOutcome } from "./policy";
-import { isActionTool, isToolName, runTool, tools } from "./tools";
+import { isActionTool, isToolName, runTool, storeTimeZone, tools } from "./tools";
 
 export const modelName = () => process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
 export const genericFailureReply = "I couldn’t complete this request. Your message is available for support to follow up.";
@@ -57,6 +57,7 @@ export async function runAgent(
     claimId: string;
     customerId: string;
     message: string;
+    receivedAt: Date;
     history: { role: "customer" | "assistant"; text: string }[];
     model: string;
   },
@@ -78,6 +79,10 @@ export async function runAgent(
 
   try {
     const generate = generator ?? createGenerator();
+    const localReceiptTime = new Intl.DateTimeFormat("en-GB", {
+      timeZone: storeTimeZone, dateStyle: "full", timeStyle: "long",
+    }).format(input.receivedAt);
+    const turnInstruction = `${systemInstruction}\nThe current customer message was received at ${localReceiptTime} in ${storeTimeZone} (UTC ${input.receivedAt.toISOString()}). Interpret relative dates as of this time.`;
     for (let step = 1; step <= 3; step++) {
       const textOnly = !!action || !!followUp || unavailable || remainingTools <= 0;
       let response: GenerateContentResponse;
@@ -90,7 +95,7 @@ export async function runAgent(
             model: input.model,
             contents,
             config: {
-              systemInstruction,
+              systemInstruction: turnInstruction,
               maxOutputTokens: 500,
               abortSignal: AbortSignal.timeout(Math.min(remaining, 8000)),
               httpOptions: { retryOptions: { attempts: 1 } },

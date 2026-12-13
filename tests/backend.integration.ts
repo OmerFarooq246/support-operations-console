@@ -61,6 +61,10 @@ async function session(data: unknown) {
 
 async function verify() {
   const customerCookie = await session({ role: "customer", userId });
+  const unsupportedField = await submitMessage(post("/api/messages", {
+    userId, message: "Hello", createdAt: "2000-01-01T00:00:00Z",
+  }, customerCookie, randomUUID()));
+  assert.equal(unsupportedField.status, 400);
   const mismatch = await submitMessage(post("/api/messages", { userId: customer, message: "hello" }, customerCookie, randomUUID()));
   assert.equal(mismatch.status, 403);
   assert.equal((await decide(post("/api/support/escalations/invalid/decision", {
@@ -80,7 +84,21 @@ async function verify() {
   await client.order.create({
     data: { id: foreignRecent, customerId: customer, fulfillment: "confirmed", payment: "unpaid", totalMinor: 200_000, orderedAt: yesterday },
   });
-  const list = await send("List my orders from yesterday", "list_orders", { relativeDay: "yesterday" });
+  const modelInstructions: unknown[] = [];
+  const listMock = mockModel([{ name: "list_orders", args: { relativeDay: "yesterday" } }]);
+  const list = await handleMessage({ userId, message: "List my orders from yesterday" }, randomUUID(), (parameters) => {
+    modelInstructions.push(parameters.config?.systemInstruction);
+    return listMock(parameters);
+  });
+  const request = await client.supportRequest.findUniqueOrThrow({
+    where: { id: list.data.requestId }, select: { message: { select: { createdAt: true } } },
+  });
+  assert.equal(modelInstructions.length, 2);
+  for (const instruction of modelInstructions) {
+    assert.ok(typeof instruction === "string");
+    assert.ok(instruction.includes(request.message.createdAt.toISOString()));
+    assert.ok(instruction.includes(process.env.STORE_TIME_ZONE || "Asia/Karachi"));
+  }
   const listTrace = await client.toolCall.findFirstOrThrow({ where: { run: { requestId: list.data.requestId } } });
   const listResult = listTrace.result as { orders: { orderId: string }[] } | null;
   assert.equal(list.data.status, "answered");

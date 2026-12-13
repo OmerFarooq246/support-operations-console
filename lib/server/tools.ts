@@ -5,6 +5,8 @@ import { db } from "./db";
 import { explain, orderFacts } from "./policy";
 import type { ActionOutcome } from "./policy";
 
+export const storeTimeZone = process.env.STORE_TIME_ZONE || "Asia/Karachi";
+
 const orderId = z.string().regex(/^\d{1,12}$/);
 const orderInput = z.strictObject({ orderId });
 const refundInput = z.strictObject({ orderId, requestedAmountMinor: z.number().finite().optional() });
@@ -79,18 +81,19 @@ function customerOrder(order: Parameters<typeof orderFacts>[0], refunded: boolea
   return { orderId, fulfillment, payment, totalMinor, currency, refunded, orderedAt: order.orderedAt.toISOString() };
 }
 
-async function listOrders(customerId: string, filters: z.infer<typeof listInput>) {
-  const zone = process.env.STORE_TIME_ZONE || "Asia/Karachi";
+async function listOrders(customerId: string, filters: z.infer<typeof listInput>, receivedAt: Date) {
   let bounds: { start: Date | null; end: Date | null } | undefined;
   if (filters.relativeDay || filters.from || filters.through) {
     const offset = filters.relativeDay === "yesterday" ? 1 : 0;
     const [range] = await db().$queryRaw<{ start: Date | null; end: Date | null }[]>`
-      WITH local_day AS (SELECT (now() AT TIME ZONE ${zone})::date - ${offset}::int AS today)
+      WITH local_day AS (
+        SELECT (${receivedAt.toISOString()}::timestamptz AT TIME ZONE ${storeTimeZone})::date - ${offset}::int AS today
+      )
       SELECT
         (CASE WHEN ${filters.relativeDay ?? null}::text IS NULL THEN ${filters.from ?? null}::date
-          ELSE today END)::timestamp AT TIME ZONE ${zone} AS start,
+          ELSE today END)::timestamp AT TIME ZONE ${storeTimeZone} AS start,
         (CASE WHEN ${filters.relativeDay ?? null}::text IS NULL THEN ${filters.through ?? null}::date + 1
-          ELSE today + 1 END)::timestamp AT TIME ZONE ${zone} AS "end"
+          ELSE today + 1 END)::timestamp AT TIME ZONE ${storeTimeZone} AS "end"
       FROM local_day
     `;
     bounds = range;
@@ -116,6 +119,7 @@ export async function runTool(
     claimId: string;
     toolCallId: string;
     message: string;
+    receivedAt: Date;
     priorCustomerMessages: string[];
   },
 ): Promise<{ result: ToolResult; action?: ActionOutcome; followUp?: string }> {
@@ -130,7 +134,7 @@ export async function runTool(
         : { reason: "order_unavailable", message: explain("order_unavailable") } };
     }
     case "list_orders":
-      return { result: await listOrders(context.customerId, listInput.parse(args)) };
+      return { result: await listOrders(context.customerId, listInput.parse(args), context.receivedAt) };
     case "request_cancellation":
     case "request_refund": {
       const input = name === "request_refund" ? refundInput.parse(args) : orderInput.parse(args);
