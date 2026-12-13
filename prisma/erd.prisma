@@ -1,0 +1,4 @@
+generator erd {
+  provider = "node prisma/generate-erd.mjs"
+  output   = "../docs"
+}

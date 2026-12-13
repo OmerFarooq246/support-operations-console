@@ -15,3 +15,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Project instructions
+
+- Name branches `<type>/<short-kebab-description>`, for example `docs/support-architecture` or `feat/support-backend`. Use a type from [CONTRIBUTING.md](CONTRIBUTING.md#branch-names-and-pull-requests).
+- See [CONTRIBUTING.md](CONTRIBUTING.md) for pull requests and review, and [README.md](README.md) for local setup, checks, and deployment.
+- Use [SYSTEM.MD](SYSTEM.MD) for implementation requirements and [ARCHITECTURE.md](ARCHITECTURE.md) for the assessment submission summary.
