@@ -23,32 +23,46 @@ export function constantTimeEqual(left: string, right: string) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+function cookie(token: string, age: number) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return `${cookieName}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${secure}`;
+}
+
 export function sessionCookie(role: Session["role"], subject: string) {
   const payload = Buffer.from(JSON.stringify({
     role, subject, expires: Math.floor(Date.now() / 1000) + maxAge,
   })).toString("base64url");
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  return `${cookieName}=${payload}.${signature(payload)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure}`;
+  return cookie(`${payload}.${signature(payload)}`, maxAge);
 }
 
-export function requireSession(request: Request, role: Session["role"]) {
+export function readSession(request: Request) {
   const token = request.headers.get("cookie")?.split(";")
     .map((part) => part.trim()).find((part) => part.startsWith(`${cookieName}=`))
     ?.slice(cookieName.length + 1);
   const parts = token?.split(".");
   if (!parts || parts.length !== 2 || !constantTimeEqual(parts[1], signature(parts[0]))) {
-    throw new ApiError(401, "session_required");
+    return null;
   }
   let value: unknown;
   try {
     value = JSON.parse(Buffer.from(parts[0], "base64url").toString());
   } catch {
-    throw new ApiError(401, "session_required");
+    return null;
   }
   const session = sessionSchema.safeParse(value);
   if (!session.success || session.data.expires <= Date.now() / 1000) {
-    throw new ApiError(401, "session_required");
+    return null;
   }
-  if (session.data.role !== role) throw new ApiError(403, "role_required");
-  return session.data.subject;
+  return session.data;
+}
+
+export function expiredSessionCookie() {
+  return cookie("", 0);
+}
+
+export function requireSession(request: Request, role: Session["role"]) {
+  const session = readSession(request);
+  if (!session) throw new ApiError(401, "session_required");
+  if (session.role !== role) throw new ApiError(403, "role_required");
+  return session.subject;
 }

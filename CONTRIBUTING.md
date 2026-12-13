@@ -21,10 +21,10 @@ Other useful types include `refactor`, `docs`, `chore`, and `perf`. Choose a sco
 
 ## Local validation
 
-Follow the [local setup instructions](README.md#local-backend-setup) and use Node.js 22 and the pnpm version in `package.json`. Read the installed Next.js guides as directed by [AGENTS.md](AGENTS.md) before changing framework code. Use [SYSTEM.MD](SYSTEM.MD) for implementation behavior and [ARCHITECTURE.md](ARCHITECTURE.md) for the assessment summary.
+Follow the [local setup instructions](README.md#run-locally) and use Node.js 22 and the pnpm version in `package.json`. Read the installed Next.js guides as directed by [AGENTS.md](AGENTS.md) before changing framework code. Use [SYSTEM.MD](SYSTEM.MD) for implementation behavior and [ARCHITECTURE.md](ARCHITECTURE.md) for the assessment summary.
 
 - Run `pnpm check` to generate Prisma Client, lint, typecheck, and run unit tests. Unit tests run without a database or model credentials.
-- Run the [PostgreSQL integration suite](README.md#checks-and-deployment) for changes to persistence, order ownership, execution policy, or reviewer decisions. It creates data, so point `TEST_DATABASE_URL` at a dedicated migrated and seeded test database. Keep real credentials in the local `.env` or in the deployment environment.
+- Run the [PostgreSQL integration suite](README.md#postgresql-integration-tests) for changes to persistence, order ownership, execution policy, or reviewer decisions. It creates data, so point `TEST_DATABASE_URL` at a dedicated migrated and seeded test database. Keep real credentials in the local `.env` or in the deployment environment.
 - Run `pnpm build` for changes that can affect bundling or deployment. Include Prisma schema changes and the corresponding SQL migration in the same pull request.
 
 ## Review priorities
@@ -43,4 +43,4 @@ For example, `P1: Approval can write a second refund when two requests race. Kee
 
 ## CI and deployment
 
-[GitHub Actions](.github/workflows/ci.yml) runs the local checks, migrates and seeds a disposable PostgreSQL service, runs the backend integration suite, and builds the application. Vercel's Git integration owns previews and production deployments after the repository is connected. Apply database migrations to the correct Neon environment as described in the [deployment notes](README.md#checks-and-deployment).
+[GitHub Actions](.github/workflows/ci.yml) runs the local checks, migrates and seeds a disposable PostgreSQL service, runs the backend integration suite, and builds the application. Vercel's Git integration owns previews and production deployments after the repository is connected. Apply database migrations to the correct Neon environment as described in the [deployment notes](README.md#vercel-deployment).
