@@ -55,13 +55,13 @@ export function ReviewerLogin() {
             ) : (
               <>
                 <p>Sign in to review refunds and cancellations.</p>
-                <form className="entry-form" onSubmit={signIn}>
+                <form className="entry-form" method="post" onSubmit={signIn}>
                   <label htmlFor="reviewer-email">Email</label>
                   <input id="reviewer-email" name="email" type="email" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={254} required />
                   <label htmlFor="reviewer-password">Password</label>
                   <input id="reviewer-password" name="password" type="password" autoComplete="current-password" maxLength={256} required />
                   {error && <Notice error>{error}</Notice>}
-                  <button className="button primary login-primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"} <span aria-hidden="true">→</span></button>
+                  <button className="button primary login-primary" disabled={busy || (!session.data && !session.error)}>{busy ? "Signing in…" : "Sign in"} <span aria-hidden="true">→</span></button>
                 </form>
               </>
             )}
