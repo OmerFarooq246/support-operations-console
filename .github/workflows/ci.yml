@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: support_console_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d support_console_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma Client, lint, typecheck, and run unit tests
+        run: pnpm check
+
+      - name: Migrate, seed, and run backend integration tests
+        env:
+          POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
+          ENABLE_DEMO_SESSIONS: 'true'
+          ENABLE_DEMO_CUSTOMER_SESSIONS: 'true'
+        run: |
+          export TEST_DATABASE_URL="postgresql://postgres@127.0.0.1:${POSTGRES_PORT}/support_console_test"
+          export DATABASE_URL="$TEST_DATABASE_URL"
+          export DIRECT_URL="$TEST_DATABASE_URL"
+          export SESSION_SECRET="$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')"
+          pnpm db:migrate
+          pnpm db:seed
+          pnpm test:backend
+
+      - name: Build application
+        run: pnpm build

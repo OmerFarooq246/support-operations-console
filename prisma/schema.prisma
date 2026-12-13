@@ -1,0 +1,209 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum FulfillmentStatus {
+  confirmed
+  preparing
+  shipped
+  out_for_delivery
+  delivered
+  canceled
+  return_requested
+  return_in_transit
+  returned
+}
+
+enum PaymentStatus {
+  paid
+  unpaid
+}
+
+enum RequestStatus {
+  processing
+  answered
+  executed
+  escalated
+  refused
+  needs_follow_up
+  failed
+  rejected
+  blocked
+}
+
+enum RunStatus {
+  running
+  completed
+  failed
+  interrupted
+}
+
+enum EscalationStatus {
+  pending
+  approved
+  rejected
+  blocked
+}
+
+enum ActionKind {
+  refund
+  cancellation
+}
+
+enum MessageRole {
+  customer
+  assistant
+}
+
+model Customer {
+  id            String         @id
+  displayName   String
+  demo          Boolean        @default(false)
+  orders        Order[]
+  conversations Conversation[]
+  requests      SupportRequest[]
+
+  @@map("customers")
+}
+
+model Order {
+  id                  String            @id
+  customerId          String
+  customer            Customer          @relation(fields: [customerId], references: [id])
+  fulfillment         FulfillmentStatus
+  payment             PaymentStatus
+  totalMinor          Int
+  capturedAmountMinor Int?
+  orderedAt           DateTime          @default(now())
+  refund              Refund?
+  requests            SupportRequest[]
+
+  @@index([customerId, orderedAt])
+  @@map("orders")
+}
+
+model Conversation {
+  id         String           @id @default(uuid())
+  customerId String
+  customer   Customer         @relation(fields: [customerId], references: [id])
+  messages   Message[]
+  requests   SupportRequest[]
+
+  @@index([customerId])
+  @@map("conversations")
+}
+
+model Message {
+  id             String          @id @default(uuid())
+  conversationId String
+  conversation   Conversation    @relation(fields: [conversationId], references: [id])
+  role           MessageRole
+  text           String
+  createdAt      DateTime        @default(now())
+  request        SupportRequest?
+
+  @@index([conversationId, createdAt, id])
+  @@map("messages")
+}
+
+model SupportRequest {
+  id             String         @id @default(uuid())
+  customerId     String
+  customer       Customer       @relation(fields: [customerId], references: [id])
+  conversationId String
+  conversation   Conversation   @relation(fields: [conversationId], references: [id])
+  messageId      String         @unique
+  message        Message        @relation(fields: [messageId], references: [id])
+  orderId        String?
+  order          Order?         @relation(fields: [orderId], references: [id])
+  key            String
+  fingerprint    String
+  status         RequestStatus  @default(processing)
+  reason         String?
+  actionOutcome  Json?
+  reply          String?
+  claimId        String?
+  claimExpiresAt DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  runs           AgentRun[]
+  escalation     Escalation?
+  refund         Refund?
+
+  @@unique([customerId, key])
+  @@index([status, createdAt, id])
+  @@map("support_requests")
+}
+
+model AgentRun {
+  id           String         @id @default(uuid())
+  requestId    String
+  request      SupportRequest @relation(fields: [requestId], references: [id])
+  model        String
+  status       RunStatus      @default(running)
+  calls        Int            @default(0)
+  inputTokens  Int            @default(0)
+  outputTokens Int            @default(0)
+  errorCode    String?
+  createdAt    DateTime       @default(now())
+  finishedAt   DateTime?
+  toolCalls    ToolCall[]
+
+  @@index([requestId, createdAt])
+  @@map("agent_runs")
+}
+
+model ToolCall {
+  id         String   @id @default(uuid())
+  runId      String
+  run        AgentRun @relation(fields: [runId], references: [id])
+  callId     String?
+  step       Int
+  name       String
+  args       Json
+  result     Json?
+  errorCode  String?
+  createdAt  DateTime @default(now())
+  finishedAt DateTime?
+
+  @@index([runId, step])
+  @@map("tool_calls")
+}
+
+model Escalation {
+  id          String           @id @default(uuid())
+  requestId   String           @unique
+  request     SupportRequest   @relation(fields: [requestId], references: [id])
+  action      ActionKind
+  amountMinor Int?
+  snapshot    Json
+  status      EscalationStatus @default(pending)
+  version     Int              @default(1)
+  reviewerId  String?
+  reviewedAt  DateTime?
+  decision    String?
+  outcome     Json?
+  createdAt   DateTime         @default(now())
+  refund      Refund?
+
+  @@map("escalations")
+}
+
+model Refund {
+  id           String         @id @default(uuid())
+  orderId      String         @unique @map("order_id")
+  order        Order          @relation(fields: [orderId], references: [id])
+  requestId    String         @unique
+  request      SupportRequest @relation(fields: [requestId], references: [id])
+  escalationId String?        @unique
+  escalation   Escalation?    @relation(fields: [escalationId], references: [id])
+  amountMinor  Int
+  createdAt    DateTime       @default(now())
+
+  @@map("refunds")
+}
