@@ -19,17 +19,17 @@ This is the implementation reference for the assessment application. [ARCHITECTU
 
 ## HTTP API and identity
 
-The assessment has no upstream webhook. The caller supplies the customer ID in the request body, which would ordinarily come from verified channel metadata. Customer IDs are globally unique across stores. The demo has one store. `tenantId` is optional and must match the configured store if supplied.
+The assessment models one store and receives messages directly over HTTP. The caller supplies the customer ID in the request body, which would ordinarily come from verified channel metadata. Each customer has a unique ID.
 
 | Endpoint | Contract |
 | --- | --- |
 | `GET /api/demo/session` and `POST /api/demo/session` | When demo sessions are enabled, list synthetic customer identities or issue an HTTP-only cookie for a seeded customer. Reviewer sessions additionally require the configured demo reviewer secret. |
-| `POST /api/messages` | Accept `userId`, `message`, and optional `tenantId` and `conversationId`. Require a client-generated `Idempotency-Key` header. Omit `conversationId` to start a conversation and return the generated ID. With a conversation ID, append only after checking ownership. |
+| `POST /api/messages` | Accept `userId`, `message`, and optional `conversationId`. Require a client-generated `Idempotency-Key` header. Omit `conversationId` to start a conversation and return the generated ID. With a conversation ID, append only after checking ownership. |
 | `GET /api/support/requests` | Reviewer-only paginated queue. Return request summary, outcome, escalation reason, and last update. Support filtering by outcome or pending review. |
 | `GET /api/support/requests/:id` | Reviewer-only detail with the triggering message, decision evidence, current order facts, tool trace, and any proposal and review decision. |
 | `POST /api/support/escalations/:id/decision` | Reviewer-only. Accept `decision` (`approve` or `reject`) and the displayed `version`. Return the authoritative escalation and action outcome. |
 
-Bind the submitted `userId` to a verified customer session or a trusted service caller authorized to submit for that customer. The demo chat can select from seeded customer identities and use a server-issued session. Reviewer access uses a separate reviewer session and server-side role checks. Validate message size, identifier format, and request shape at the boundary. Scope every customer conversation, history lookup, and order query to the verified customer ID. Keep credentials, unfiltered rows, and reviewer-only evidence out of customer responses.
+Bind the submitted `userId` to a verified customer session or a trusted service caller authorized to submit for that customer. The demo chat can select from seeded customer identities and use a server-issued session. Reviewer access uses a separate reviewer session and server-side role checks. Use Zod to validate request shape, message size, identifiers, and tool arguments at runtime. Scope every customer conversation, history lookup, and order query to the verified customer ID. Keep credentials, unfiltered rows, and reviewer-only evidence out of customer responses.
 
 The message response includes `requestId`, `conversationId`, `status`, and the customer-facing `reply` when available. A valid submission that produces a business refusal still returns the request and its recorded outcome. Use `401` for a missing session, `403` for a caller/body identity mismatch, and the same `404` for missing and foreign conversations. Return `202` with the existing request ID when a replay finds a run still in progress. Return `409` for an idempotency key reused with different input or a stale reviewer decision, including the current review state in the latter case.
 
@@ -48,7 +48,7 @@ Return structured outcomes with a stable reason code, the facts used, the dispos
 
 ## Agent loop and tools
 
-1. Validate the caller and conversation. Persist the message, support request, and agent run before inference. Load a short window from the authorized conversation, starting with a maximum of eight prior messages plus the new turn. Supply the store policy and the tool definitions in Gemini's automatic tool selection mode.
+1. Validate the caller and conversation. Persist the message, support request, and agent run before inference. Load up to eight prior messages plus the new turn. Supply the newest message's stored `createdAt` as trusted context, including the UTC timestamp and its store-local representation. Use the same timestamp for relative-date order searches, including after a retry. Supply the store policy and tool definitions in Gemini's automatic tool selection mode.
 2. If Gemini returns text without a tool call, close the turn with that reply. General inquiries and clarification can finish in one call. If Gemini requests a tool, check its name and arguments before execution. Bind `userId`, `requestId`, and store context in the dispatcher.
 3. Persist the tool attempt, execute it, and return its structured result to Gemini with the matching call identifier and model turn. Establish a small model-step budget, initially three calls excluding a bounded transient retry. Track latency, model calls, and input/output tokens. Keep tool output compact.
 4. Permit at most one refund or cancellation tool execution per customer turn. Once it returns an outcome, switch to text-only response generation. Report execution and review status from the committed action outcome, using a deterministic reply if Gemini fails at this stage. A plain model reply can answer or clarify a request. Only the tool path can establish an action outcome.
